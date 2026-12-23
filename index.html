@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>로또 패턴 스튜디오 — 역대 1등 통계·게이지 번호 추천</title>
+  <meta name="description" content="역대 동행복권 로또 6/45 1등 당첨번호 전체를 분석해 최소 출현 희귀 조합부터 최다 빈출 조합 패턴까지 터치 게이지와 숫자 입력으로 정밀 조절하는 로또 번호 추천 웹앱" />
+  <meta name="theme-color" content="#F6F5F0" />
+  <meta property="og:title" content="로또 패턴 스튜디오 — 역대 1등 분석 번호 추천" />
+  <meta property="og:description" content="1회부터 최신 회차까지 1등 번호·동반 조합·패턴 통계를 분석하고 터치/숫자 게이지로 원하는 조합을 추천받으세요." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23162032'/%3E%3Ccircle cx='24' cy='26' r='11' fill='%23E4A81B'/%3E%3Ccircle cx='42' cy='38' r='11' fill='%23D94826'/%3E%3Ccircle cx='21' cy='23' r='3' fill='%23FFF' fill-opacity='.45'/%3E%3Ccircle cx='39' cy='35' r='3' fill='%23FFF' fill-opacity='.45'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&display=swap" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand-block">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="mark-dot mark-dot--gold"></span>
+            <span class="mark-dot mark-dot--blue"></span>
+            <span class="mark-dot mark-dot--red"></span>
+          </div>
+          <div>
+            <h1 class="site-title">로또 패턴 스튜디오</h1>
+            <p class="site-subtitle" id="datasetMetaText">역대 1등 1,255회차 데이터 불러오는 중…</p>
+          </div>
+        </div>
+
+        <div class="header-controls">
+          <div class="range-segmented" role="group" aria-label="분석 회차 범위">
+            <button type="button" class="range-btn is-active" id="rangeAllBtn" data-range="all">전체</button>
+            <button type="button" class="range-btn" id="range200Btn" data-range="200">최근 200회</button>
+            <button type="button" class="range-btn" id="range100Btn" data-range="100">최근 100회</button>
+            <button type="button" class="range-btn" id="range50Btn" data-range="50">최근 50회</button>
+          </div>
+          <button type="button" class="sync-btn" id="syncLatestBtn" title="최신 회차 데이터 동기화">
+            <svg class="sync-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.2h-3.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="syncBtnLabel">최신 동기화</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Top Studio Grid: Gauge Controller + Generated Ticket Slip -->
+      <section class="studio-grid" aria-label="번호 추천 및 게이지 조절">
+        <!-- Left: Gauge Control Instrument -->
+        <article class="panel panel--instrument">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">출현 빈도 · 조합 패턴 게이지</h2>
+              <p class="panel-desc">게이지를 터치해 드래그하거나 숫자를 직접 입력해 희귀 조합과 빈출 패턴의 비중을 조절하세요.</p>
+            </div>
+          </div>
+
+          <!-- Master Gauge -->
+          <div class="gauge-card" id="masterGaugeSection">
+            <div class="gauge-top-row">
+              <div class="gauge-mode-label">
+                <span class="mode-tag" id="masterZoneName">균형 조합</span>
+                <span class="mode-hint" id="masterZoneDesc">희귀 번호와 빈출 패턴을 균형 있게 배합</span>
+              </div>
+
+              <div class="numeric-control" aria-label="마스터 게이지 숫자 입력">
+                <button type="button" class="step-btn" id="masterDec5Btn" data-step="-5" aria-label="5 감소">-5</button>
+                <button type="button" class="step-btn step-btn--fine" id="masterDec1Btn" data-step="-1" aria-label="1 감소">−</button>
+                <div class="numeric-input-wrap">
+                  <input
+                    type="number"
+                    id="masterGaugeInput"
+                    class="numeric-input"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="50"
+                    inputmode="numeric"
+                    aria-label="조합 패턴 게이지 수치 (0에서 100)"
+                  />
+                  <span class="numeric-unit">%</span>
+                </div>
+                <button type="button" class="step-btn step-btn--fine" id="masterInc1Btn" data-step="1" aria-label="1 증가">+</button>
+                <button type="button" class="step-btn" id="masterInc5Btn" data-step="5" aria-label="5 증가">+5</button>
+              </div>
+            </div>
+
+            <!-- Interactive Touch Track -->
+            <div class="gauge-slider-wrap">
+              <div
+                class="touch-gauge"
+                id="masterGaugeTrack"
+                role="slider"
+                tabindex="0"
+                aria-label="출현 빈도 및 조합 패턴 게이지"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="50"
+              >
+                <div class="touch-gauge__rail">
+                  <div class="touch-gauge__fill" id="masterGaugeFill"></div>
+                </div>
+                <div class="touch-gauge__ticks" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span><span></span>
+                  <span></span><span></span><span></span><span></span><span></span><span></span>
+                </div>
+                <div class="touch-gauge__thumb" id="masterGaugeThumb">
+                  <span class="thumb-grip"></span>
+                  <span class="thumb-grip"></span>
+                  <span class="thumb-grip"></span>
+                </div>
+              </div>
+
+              <div class="gauge-scale-labels">
+                <span class="scale-label scale-label--cold">0% · 최소 출현 · 희귀 조합</span>
+                <span class="scale-label scale-label--mid">50% · 균형</span>
+                <span class="scale-label scale-label--hot">100% · 최다 빈출 · 1등 패턴</span>
+              </div>
+            </div>
+
+            <!-- Presets -->
+            <div class="preset-row" role="group" aria-label="게이지 빠른 프리셋">
+              <button type="button" class="preset-chip" id="preset0Btn" data-preset="0">0% 극희귀</button>
+              <button type="button" class="preset-chip" id="preset25Btn" data-preset="25">25% 희귀 중심</button>
+              <button type="button" class="preset-chip is-active" id="preset50Btn" data-preset="50">50% 황금 균형</button>
+              <button type="button" class="preset-chip" id="preset75Btn" data-preset="75">75% 빈출 중심</button>
+              <button type="button" class="preset-chip" id="preset100Btn" data-preset="100">100% 최다 빈출</button>
+            </div>
+          </div>
+
+          <!-- Split Fine-Tune Toggle -->
+          <div class="split-section">
+            <label class="toggle-row" for="splitGaugeToggle">
+              <span class="toggle-copy">
+                <strong>번호 빈도 · 조합 패턴 게이지 분리 조절</strong>
+                <span>개별 번호의 출현 횟수와 1등 동반·구조 패턴 비중을 따로 설정합니다.</span>
+              </span>
+              <input type="checkbox" id="splitGaugeToggle" class="switch-input" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+
+            <div class="sub-gauges" id="subGaugesWrap" hidden>
+              <!-- Sub-gauge 1: Number Frequency -->
+              <div class="sub-gauge-box">
+                <div class="sub-gauge-head">
+                  <div>
+                    <span class="sub-gauge-title">개별 번호 출현 빈도</span>
+                    <span class="sub-gauge-caption">적게 나온 번호 ↔ 많이 나온 번호</span>
+                  </div>
+                  <div class="numeric-control numeric-control--compact">
+                    <button type="button" class="step-btn step-btn--fine" id="numDecBtn" data-step="-1" aria-label="번호 빈도 1 감소">−</button>
+                    <div class="numeric-input-wrap numeric-input-wrap--sm">
+                      <input type="number" id="numberGaugeInput" class="numeric-input" min="0" max="100" step="1" value="50" inputmode="numeric" aria-label="개별 번호 출현 빈도 수치" />
+                      <span class="numeric-unit">%</span>
+                    </div>
+                    <button type="button" class="step-btn step-btn--fine" id="numIncBtn" data-step="1" aria-label="번호 빈도 1 증가">+</button>
+                  </div>
+                </div>
+                <div class="touch-gauge touch-gauge--sm" id="numberGaugeTrack" role="slider" tabindex="0" aria-label="개별 번호 출현 빈도 게이지" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+                  <div class="touch-gauge__rail">
+                    <div class="touch-gauge__fill" id="numberGaugeFill"></div>
+                  </div>
+                  <div class="touch-gauge__thumb" id="numberGaugeThumb">
+                    <span class="thumb-grip"></span><span class="thumb-grip"></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Sub-gauge 2: Pattern & Pair Frequency -->
+              <div class="sub-gauge-box">
+                <div class="sub-gauge-head">
+                  <div>
+                    <span class="sub-gauge-title">동반 조합 · 1등 구조 패턴</span>
+                    <span class="sub-gauge-caption">희귀 동반쌍·비정형 ↔ 빈출 동반쌍·1등 패턴</span>
+                  </div>
+                  <div class="numeric-control numeric-control--compact">
+                    <button type="button" class="step-btn step-btn--fine" id="patDecBtn" data-step="-1" aria-label="패턴 빈도 1 감소">−</button>
+                    <div class="numeric-input-wrap numeric-input-wrap--sm">
+                      <input type="number" id="patternGaugeInput" class="numeric-input" min="0" max="100" step="1" value="50" inputmode="numeric" aria-label="조합 패턴 빈도 수치" />
+                      <span class="numeric-unit">%</span>
+                    </div>
+                    <button type="button" class="step-btn step-btn--fine" id="patIncBtn" data-step="1" aria-label="패턴 빈도 1 증가">+</button>
+                  </div>
+                </div>
+                <div class="touch-gauge touch-gauge--sm" id="patternGaugeTrack" role="slider" tabindex="0" aria-label="조합 패턴 빈도 게이지" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+                  <div class="touch-gauge__rail">
+                    <div class="touch-gauge__fill" id="patternGaugeFill"></div>
+                  </div>
+                  <div class="touch-gauge__thumb" id="patternGaugeThumb">
+                    <span class="thumb-grip"></span><span class="thumb-grip"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Active Strategy Preview -->
+          <div class="live-preview-strip" id="livePreviewStrip" aria-live="polite">
+            <div class="preview-col">
+              <span class="preview-kicker">현재 가중치 상위 번호</span>
+              <div class="mini-balls" id="favoredBallsPreview"></div>
+            </div>
+            <div class="preview-col">
+              <span class="preview-kicker">목표 조합 패턴</span>
+              <p class="preview-text" id="targetPatternSummary">합계 100~175 · 홀짝 균형 · 표준 동반쌍</p>
+            </div>
+          </div>
+
+          <!-- Generation Options + Action -->
+          <div class="options-bar">
+            <div class="option-group">
+              <span class="option-label">게임 수</span>
+              <div class="count-pills" role="group" aria-label="생성할 게임 수">
+                <button type="button" class="count-btn" data-count="1" id="count1Btn">1</button>
+                <button type="button" class="count-btn" data-count="3" id="count3Btn">3</button>
+                <button type="button" class="count-btn is-active" data-count="5" id="count5Btn">5</button>
+              </div>
+            </div>
+
+            <label class="inline-check" for="excludePastWinnersToggle">
+              <input type="checkbox" id="excludePastWinnersToggle" checked />
+              <span>역대 1등 동일 조합 제외</span>
+            </label>
+
+            <button type="button" class="text-toggle-btn" id="filterDrawerBtn" aria-expanded="false" aria-controls="numberFilterDrawer">
+              <span>고정수 · 제외수</span>
+              <span class="filter-count-badge" id="filterCountBadge" hidden>0</span>
+            </button>
+          </div>
+
+          <!-- Fixed / Excluded Number Picker Drawer -->
+          <div class="filter-drawer" id="numberFilterDrawer" hidden>
+            <div class="filter-drawer-head">
+              <p class="filter-hint">번호를 한 번 탭하면 <strong>고정수</strong>(최대 5개), 두 번 탭하면 <strong>제외수</strong>로 설정됩니다.</p>
+              <button type="button" class="reset-filter-btn" id="resetFilterBtn">초기화</button>
+            </div>
+            <div class="filter-ball-grid" id="filterBallGrid" role="group" aria-label="1번부터 45번 고정수 및 제외수 선택"></div>
+          </div>
+
+          <button type="button" class="primary-generate-btn" id="generateBtn">
+            <span>현재 게이지로 번호 추천받기</span>
+            <span class="btn-meta" id="generateBtnMeta">5게임 · 게이지 50%</span>
+          </button>
+        </article>
+
+        <!-- Right: Recommended Results Slip -->
+        <article class="panel panel--results">
+          <div class="panel-head panel-head--row">
+            <div>
+              <h2 class="panel-title">추천 조합 결과</h2>
+              <p class="panel-desc" id="resultsSubtitle">게이지 설정에 맞춰 분석된 추천 번호입니다.</p>
+            </div>
+            <div class="result-actions">
+              <button type="button" class="ghost-btn" id="copyAllBtn">전체 복사</button>
+              <button type="button" class="ghost-btn" id="saveAllBtn">전체 보관</button>
+            </div>
+          </div>
+
+          <div class="combo-list" id="recommendedList" aria-live="polite"></div>
+
+          <div class="disclaimer-note">
+            통계 분석은 역대 동행복권 6/45 추첨 기록에 기반한 참고 도구이며, 각 추첨은 독립 시행으로 당첨을 보장하지 않습니다.
+          </div>
+        </article>
+      </section>
+
+      <!-- Historical 1st-Prize Deep Analysis Tabs -->
+      <section class="analytics-section" aria-label="역대 1등 당첨번호 정밀 분석">
+        <div class="analytics-header">
+          <div>
+            <h2 class="section-heading">역대 1등 번호 · 조합 패턴 분석</h2>
+            <p class="section-sub" id="analyticsRangeSummary">1회 ~ 1,255회 (총 1,255회 1등 6개 번호 기준)</p>
+          </div>
+
+          <div class="tab-bar" role="tablist" aria-label="분석 보기 전환">
+            <button type="button" class="tab-btn is-active" role="tab" id="tabFreqBtn" aria-selected="true" aria-controls="tabFreqPanel" data-tab="freq">번호 출현 빈도</button>
+            <button type="button" class="tab-btn" role="tab" id="tabPairsBtn" aria-selected="false" aria-controls="tabPairsPanel" data-tab="pairs">동반 조합 (짝)</button>
+            <button type="button" class="tab-btn" role="tab" id="tabPatternsBtn" aria-selected="false" aria-controls="tabPatternsPanel" data-tab="patterns">1등 구조 패턴</button>
+            <button type="button" class="tab-btn" role="tab" id="tabSavedBtn" aria-selected="false" aria-controls="tabSavedPanel" data-tab="saved">보관함 · 최근 회차</button>
+          </div>
+        </div>
+
+        <!-- Tab 1: Number Frequency (1-45) -->
+        <div class="tab-panel is-active" id="tabFreqPanel" role="tabpanel" aria-labelledby="tabFreqBtn">
+          <div class="extremes-grid">
+            <div class="stat-block">
+              <div class="stat-block-head">
+                <h3>가장 자주 나온 번호 TOP 10</h3>
+                <span class="stat-tag stat-tag--hot">빈출 상위</span>
+              </div>
+              <div class="rank-list" id="hotNumbersList"></div>
+            </div>
+
+            <div class="stat-block">
+              <div class="stat-block-head">
+                <h3>제일 적게 나온 번호 TOP 10</h3>
+                <span class="stat-tag stat-tag--cold">희귀 하위</span>
+              </div>
+              <div class="rank-list" id="coldNumbersList"></div>
+            </div>
+          </div>
+
+          <div class="stat-block stat-block--full">
+            <div class="stat-block-head stat-block-head--controls">
+              <div>
+                <h3>1번 ~ 45번 전체 출현 분포 &amp; 현재 게이지 가중치</h3>
+                <p class="stat-block-sub">막대 높이는 실제 1등 출현 횟수이며, 강조 표시는 현재 게이지에서 우선 선택되는 번호군입니다.</p>
+              </div>
+              <div class="sort-toggle" role="group" aria-label="번호 정렬 기준">
+                <button type="button" class="sort-btn is-active" id="sortByNumBtn" data-sort="number">번호순</button>
+                <button type="button" class="sort-btn" id="sortByFreqDescBtn" data-sort="freq-desc">빈출순</button>
+                <button type="button" class="sort-btn" id="sortByFreqAscBtn" data-sort="freq-asc">희귀순</button>
+              </div>
+            </div>
+            <div class="freq-chart" id="fullFrequencyChart"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Co-occurring Pairs -->
+        <div class="tab-panel" id="tabPairsPanel" role="tabpanel" aria-labelledby="tabPairsBtn" hidden>
+          <div class="extremes-grid">
+            <div class="stat-block">
+              <div class="stat-block-head">
+                <h3>가장 자주 같이 나온 조합 (동반쌍 TOP 12)</h3>
+                <span class="stat-tag stat-tag--hot">최다 동반</span>
+              </div>
+              <p class="stat-block-sub">조합을 클릭하면 고정수로 바로 추가해 추천에 반영할 수 있습니다.</p>
+              <div class="pair-grid" id="hotPairsList"></div>
+            </div>
+
+            <div class="stat-block">
+              <div class="stat-block-head">
+                <h3>제일 적게 같이 나온 조합 (희귀쌍 TOP 12)</h3>
+                <span class="stat-tag stat-tag--cold">최소 동반</span>
+              </div>
+              <p class="stat-block-sub">역대 1등 추첨에서 함께 등장한 횟수가 가장 적은 희귀 조합입니다.</p>
+              <div class="pair-grid" id="coldPairsList"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Structural 1st-Prize Patterns -->
+        <div class="tab-panel" id="tabPatternsPanel" role="tabpanel" aria-labelledby="tabPatternsBtn" hidden>
+          <div class="pattern-grid">
+            <div class="stat-block">
+              <div class="stat-block-head">
+                <h3>홀수 : 짝수 비율 분포</h3>
+                <span class="stat-meta-label">1등 조합 기준</span>
+              </div>
+              <div class="dist-bars" id="oddEvenDist"></div>
+            </div>
+
+            <div class="stat-block">
+              <div class="stat-block-head">
+                <h3>저번호(1~22) : 고번호(23~45)</h3>
+                <span class="stat-meta-label">1등 조합 기준</span>
+              </div>
+              <div class="dist-bars" id="lowHighDist"></div>
+            </div>
+
+            <div class="stat-block">
+              <div class="stat-block-head">
+                <h3>6개 번호 합계 구간</h3>
+                <span class="stat-meta-label">평균 <strong id="avgSumStat">-</strong></span>
+              </div>
+              <div class="dist-bars" id="sumRangeDist"></div>
+            </div>
+
+            <div class="stat-block">
+              <div class="stat-block-head">
+                <h3>AC값 (산술적 복잡도) 분포</h3>
+                <span class="stat-meta-label">7~10 빈출 · 2~5 희귀</span>
+              </div>
+              <div class="dist-bars" id="acValueDist"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Saved Combos & Recent Draws -->
+        <div class="tab-panel" id="tabSavedPanel" role="tabpanel" aria-labelledby="tabSavedBtn" hidden>
+          <div class="extremes-grid">
+            <div class="stat-block">
+              <div class="stat-block-head">
+                <h3>내 추천 조합 보관함</h3>
+                <button type="button" class="reset-filter-btn" id="clearSavedBtn">전체 비우기</button>
+              </div>
+              <div class="saved-list" id="savedCombosList"></div>
+            </div>
+
+            <div class="stat-block">
+              <div class="stat-block-head">
+                <h3>최근 1등 당첨번호 기록</h3>
+                <input type="search" id="drawSearchInput" class="search-input" placeholder="회차 검색 (예: 1255)" inputmode="numeric" aria-label="당첨 회차 검색" />
+              </div>
+              <div class="recent-draws-list" id="recentDrawsList"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <span>로또 패턴 스튜디오 · 동행복권 6/45 역대 당첨 데이터 분석</span>
+        <a href="https://github.com/ebachu13-debug/lotto-pattern" target="_blank" rel="noopener noreferrer" class="footer-link">GitHub 저장소</a>
+      </div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
