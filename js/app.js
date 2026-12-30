@@ -7,7 +7,9 @@ import {
 import { createGaugeController } from './gauge.js';
 
 const STORAGE_KEY_SAVED = 'lotto_pattern_studio_saved_v1';
-const REMOTE_SYNC_URL = 'https://raw.githubusercontent.com/smok95/lotto/main/results/all.json';
+const STORAGE_KEY_SYNCED_DRAWS = 'lotto_pattern_studio_synced_draws_v1';
+const DHLOTTERY_API_BASE = 'https://www.dhlottery.co.kr/lt645/selectPstLt645Info.do';
+const FALLBACK_SYNC_URL = 'https://raw.githubusercontent.com/smok95/lotto/main/results/all.json';
 
 const state = {
   allDraws: [],
@@ -437,49 +439,210 @@ function renderRecentDraws() {
 
 /* ---------- Data Loading & Live Sync ---------- */
 
+function parseDhLotteryItem(d) {
+  if (!d) return null;
+  const drawNo = Number(d.ltEpsd);
+  const ymd = String(d.ltRflYmd || '');
+  const dateStr =
+    ymd.length === 8 ? `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}` : ymd;
+  const nums = [
+    Number(d.tm1WnNo),
+    Number(d.tm2WnNo),
+    Number(d.tm3WnNo),
+    Number(d.tm4WnNo),
+    Number(d.tm5WnNo),
+    Number(d.tm6WnNo)
+  ].sort((a, b) => a - b);
+  const bonus = Number(d.bnsWnNo);
+  if (!drawNo || nums.some((n) => !Number.isInteger(n) || n < 1 || n > 45) || !bonus) {
+    return null;
+  }
+  return [drawNo, dateStr, ...nums, bonus];
+}
+
+function mergeDraws(baseDraws, extraDraws) {
+  const byNo = new Map();
+  for (const row of baseDraws) byNo.set(row[0], row);
+  for (const row of extraDraws) {
+    if (Array.isArray(row) && row.length === 9 && row[0] > 0) {
+      byNo.set(row[0], row);
+    }
+  }
+  return [...byNo.values()].sort((a, b) => a[0] - b[0]);
+}
+
+function loadCachedSyncedDraws() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_SYNCED_DRAWS);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistSyncedDraws(extraDraws) {
+  try {
+    localStorage.setItem(STORAGE_KEY_SYNCED_DRAWS, JSON.stringify(extraDraws));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs = 9000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    // Plain GET without custom headers or cache-control directives avoids CORS preflight issues
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchFromDhLottery(prevLatest) {
+  const ts = Date.now();
+  const latestPayload = await fetchJsonWithTimeout(`${DHLOTTERY_API_BASE}?_ts=${ts}`, 8000);
+  const latestList = latestPayload?.data?.list;
+  if (!Array.isArray(latestList) || latestList.length === 0) {
+    throw new Error('동행복권 API 응답 형식 오류');
+  }
+
+  const latestRow = parseDhLotteryItem(latestList[0]);
+  if (!latestRow) throw new Error('동행복권 최신 회차 파싱 실패');
+
+  const latestNo = latestRow[0];
+  if (latestNo <= prevLatest) {
+    return {
+      source: '동행복권 공식 API',
+      latestNo,
+      latestDate: latestRow[1],
+      newRows: []
+    };
+  }
+
+  const newRows = [latestRow];
+  const gap = latestNo - prevLatest;
+
+  if (gap > 1 && gap <= 25) {
+    for (let r = prevLatest + 1; r < latestNo; r++) {
+      try {
+        const p = await fetchJsonWithTimeout(
+          `${DHLOTTERY_API_BASE}?srchLtEpsd=${r}&_ts=${ts}`,
+          7000
+        );
+        const row = parseDhLotteryItem(p?.data?.list?.[0]);
+        if (row) newRows.push(row);
+      } catch {
+        // Continue remaining rounds even if one round times out
+      }
+    }
+  } else if (gap > 25) {
+    const allPayload = await fetchJsonWithTimeout(
+      `${DHLOTTERY_API_BASE}?srchLtEpsd=all&_ts=${ts}`,
+      18000
+    );
+    const allList = allPayload?.data?.list || [];
+    for (const item of allList) {
+      const row = parseDhLotteryItem(item);
+      if (row && row[0] > prevLatest) newRows.push(row);
+    }
+  }
+
+  return {
+    source: '동행복권 공식 API',
+    latestNo,
+    latestDate: latestRow[1],
+    newRows
+  };
+}
+
+async function fetchFromFallbackMirror(prevLatest) {
+  const remote = await fetchJsonWithTimeout(FALLBACK_SYNC_URL, 9000);
+  if (!Array.isArray(remote) || remote.length === 0) {
+    throw new Error('백업 데이터 형식 오류');
+  }
+  const normalized = remote
+    .map((d) => {
+      const nums = [...d.numbers].sort((a, b) => a - b);
+      return [Number(d.draw_no), String(d.date).slice(0, 10), ...nums, Number(d.bonus_no)];
+    })
+    .sort((a, b) => a[0] - b[0]);
+
+  const latestRow = normalized[normalized.length - 1];
+  const newRows = normalized.filter((row) => row[0] > prevLatest);
+  return {
+    source: 'GitHub 미러',
+    latestNo: latestRow[0],
+    latestDate: latestRow[1],
+    newRows
+  };
+}
+
+let bundledMaxDrawNo = 0;
+
 async function loadBundledData() {
   const res = await fetch('./data/lotto-draws.json');
   if (!res.ok) throw new Error('로또 데이터 파일을 불러올 수 없습니다.');
   const json = await res.json();
-  state.allDraws = json.draws;
+  bundledMaxDrawNo = json.draws.length > 0 ? json.draws[json.draws.length - 1][0] : 0;
+  const cachedExtras = loadCachedSyncedDraws().filter((row) => row[0] > bundledMaxDrawNo);
+  state.allDraws = mergeDraws(json.draws, cachedExtras);
   recomputeAndRender(true);
 }
+
+let syncResetTimer = null;
 
 async function syncLatestDraws() {
   const btn = $('syncLatestBtn');
   const label = $('syncBtnLabel');
+  clearTimeout(syncResetTimer);
+  btn.classList.remove('is-done');
   btn.classList.add('is-loading');
   btn.disabled = true;
   label.textContent = '동기화 중…';
 
+  const prevLatest = state.allDraws.length > 0 ? state.allDraws[state.allDraws.length - 1][0] : 0;
+
   try {
-    const res = await fetch(REMOTE_SYNC_URL, { cache: 'no-store' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const remote = await res.json();
-    if (!Array.isArray(remote) || remote.length === 0) throw new Error('Invalid format');
-
-    const prevLatest = state.allDraws.length > 0 ? state.allDraws[state.allDraws.length - 1][0] : 0;
-    const normalized = remote
-      .map((d) => {
-        const nums = [...d.numbers].sort((a, b) => a - b);
-        return [d.draw_no, String(d.date).slice(0, 10), ...nums, d.bonus_no];
-      })
-      .sort((a, b) => a[0] - b[0]);
-
-    const newLatest = normalized[normalized.length - 1][0];
-    if (newLatest > prevLatest) {
-      state.allDraws = normalized;
-      recomputeAndRender(true);
-      showToast(`${newLatest}회차까지 최신 데이터로 업데이트되었습니다.`);
-    } else {
-      showToast(`이미 최신 회차(${prevLatest}회)입니다.`);
+    let result;
+    try {
+      result = await fetchFromDhLottery(prevLatest);
+    } catch {
+      result = await fetchFromFallbackMirror(prevLatest);
     }
+
+    if (result.newRows.length > 0) {
+      state.allDraws = mergeDraws(state.allDraws, result.newRows);
+      const extras = state.allDraws.filter((row) => row[0] > bundledMaxDrawNo);
+      persistSyncedDraws(extras);
+      recomputeAndRender(true);
+      const newest = state.allDraws[state.allDraws.length - 1];
+      showToast(
+        `${result.source} · ${newest[0].toLocaleString()}회(${newest[1]})까지 +${result.newRows.length}회 업데이트 완료`
+      );
+      label.textContent = `✓ ${newest[0]}회 반영`;
+    } else {
+      const current = state.allDraws[state.allDraws.length - 1];
+      showToast(
+        `${result.source} 확인 완료 · 최신 ${current[0].toLocaleString()}회 (${current[1]})`
+      );
+      label.textContent = '✓ 최신 완료';
+    }
+
+    btn.classList.add('is-done');
+    syncResetTimer = setTimeout(() => {
+      btn.classList.remove('is-done');
+      label.textContent = '최신 동기화';
+    }, 2400);
   } catch {
-    showToast('최신 데이터 동기화에 실패했습니다. 내장 데이터로 분석합니다.');
+    showToast(`동기화 서버에 연결할 수 없습니다. 내장 데이터(${prevLatest}회)로 분석합니다.`);
+    label.textContent = '최신 동기화';
   } finally {
     btn.classList.remove('is-loading');
     btn.disabled = false;
-    label.textContent = '최신 동기화';
   }
 }
 
